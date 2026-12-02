@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,6 +16,12 @@ namespace mot3d {
 // Which cost scores a (track, detection) pair.
 enum class CostType { kMahalanobis, kEuclidean, kIou };
 
+// The settings one class can have of its own.
+struct ClassParams {
+  double max_cost = 3.64;
+  NoiseParams noise;
+};
+
 // Every setting of the tracker in one place.
 struct TrackerParams {
   MotionModel motion_model = MotionModel::kCtrv;
@@ -21,7 +29,7 @@ struct TrackerParams {
 
   // Pairs costing more than this are never matched. 3.64 lets about 99% of true
   // matches through for Mahalanobis with 4 measured numbers. Euclidean and IoU
-  // need their own values (set in M3).
+  // need their own values.
   double max_cost = 3.64;
 
   // Also blend the detector speed into every update (see UpdateSpeed).
@@ -29,7 +37,15 @@ struct TrackerParams {
 
   NoiseParams noise;
   TrackParams track;
+
+  // Optional settings per class, indexed by ClassId. A class left empty uses
+  // max_cost and noise above. Small objects such as pedestrians need a tighter
+  // gate and more trust in the detected position than cars and buses do.
+  std::array<std::optional<ClassParams>, kNumClasses> per_class;
 };
+
+// The settings that apply to one class: its own if set, otherwise the global ones.
+ClassParams ParamsFor(const TrackerParams& params, ClassId cls);
 
 // Follows objects across the frames of one scene.
 class Tracker {
@@ -50,7 +66,13 @@ class Tracker {
   }
 
  private:
+  const ClassParams& ForClass(ClassId cls) const {
+    return class_params_[static_cast<std::size_t>(cls)];
+  }
+
   TrackerParams params_;
+  std::array<ClassParams, kNumClasses> class_params_;  // resolved once, in the constructor
+  double largest_max_cost_ = 0.0;                      // the loosest gate of any class
   std::vector<Track> tracks_;
   int next_id_ = 0;
 };

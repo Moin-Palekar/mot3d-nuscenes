@@ -23,6 +23,7 @@ add_executable(mot3d_tests
   test_hungarian.cpp
   test_track.cpp
   test_tracker.cpp
+  test_per_class.cpp
 )
 
 target_link_libraries(mot3d_tests PRIVATE

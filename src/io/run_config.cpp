@@ -6,6 +6,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "mot3d/io/detection.h"
+
 namespace mot3d {
 namespace {
 
@@ -51,6 +53,66 @@ bool ParseCostType(const std::string& name, CostType* out) {
   return false;
 }
 
+// Overrides the fields of `params` that the "noise" object lists. Used for the
+// global noise and for each class's own noise.
+bool ParseNoise(const Json& noise, const std::string& where, NoiseParams* params,
+                std::string* error) {
+  if (!noise.is_object()) {
+    *error = where + ": noise must be a JSON object";
+    return false;
+  }
+  if (!CheckKeys(noise,
+                 {"accel_std", "yaw_accel_std", "z_drift_std", "pos_std", "z_std", "yaw_std",
+                  "init_speed_std", "init_yaw_rate_std", "speed_std"},
+                 where + " (noise)", error)) {
+    return false;
+  }
+  params->accel_std = noise.value("accel_std", params->accel_std);
+  params->yaw_accel_std = noise.value("yaw_accel_std", params->yaw_accel_std);
+  params->z_drift_std = noise.value("z_drift_std", params->z_drift_std);
+  params->pos_std = noise.value("pos_std", params->pos_std);
+  params->z_std = noise.value("z_std", params->z_std);
+  params->yaw_std = noise.value("yaw_std", params->yaw_std);
+  params->init_speed_std = noise.value("init_speed_std", params->init_speed_std);
+  params->init_yaw_rate_std = noise.value("init_yaw_rate_std", params->init_yaw_rate_std);
+  params->speed_std = noise.value("speed_std", params->speed_std);
+  return true;
+}
+
+// Reads "per_class": {"pedestrian": {"max_cost": 1.0, "noise": {...}}, ...}.
+// Each listed class starts from the global settings, so it only names what differs.
+bool ParsePerClass(const Json& per_class, const std::string& path, TrackerParams* tracker,
+                   std::string* error) {
+  if (!per_class.is_object()) {
+    *error = path + ": per_class must be a JSON object";
+    return false;
+  }
+  for (const auto& item : per_class.items()) {
+    ClassId cls = ClassId::kCar;
+    if (!ClassFromString(item.key(), &cls)) {
+      *error = path + ": unknown class \"" + item.key() + "\" in per_class";
+      return false;
+    }
+    const std::string where = path + " (per_class " + item.key() + ")";
+    const Json& entry = item.value();
+    if (!entry.is_object()) {
+      *error = where + ": must be a JSON object";
+      return false;
+    }
+    if (!CheckKeys(entry, {"max_cost", "noise"}, where, error)) {
+      return false;
+    }
+    ClassParams own;
+    own.max_cost = entry.value("max_cost", tracker->max_cost);
+    own.noise = tracker->noise;
+    if (entry.contains("noise") && !ParseNoise(entry.at("noise"), where, &own.noise, error)) {
+      return false;
+    }
+    tracker->per_class[static_cast<std::size_t>(cls)] = own;
+  }
+  return true;
+}
+
 }  // namespace
 
 bool LoadRunConfig(const std::string& path, RunConfig* out, std::string* error) {
@@ -67,7 +129,7 @@ bool LoadRunConfig(const std::string& path, RunConfig* out, std::string* error) 
     }
     if (!CheckKeys(root,
                    {"min_score", "motion_model", "cost", "max_cost", "min_hits", "max_misses",
-                    "noise", "use_velocity", "coast_score_decay"},
+                    "noise", "use_velocity", "coast_score_decay", "per_class"},
                    path, error)) {
       return false;
     }
@@ -92,28 +154,14 @@ bool LoadRunConfig(const std::string& path, RunConfig* out, std::string* error) 
     config.tracker.track.coast_score_decay =
         root.value("coast_score_decay", config.tracker.track.coast_score_decay);
 
-    if (root.contains("noise")) {
-      const Json& noise = root.at("noise");
-      if (!noise.is_object()) {
-        *error = path + ": noise must be a JSON object";
-        return false;
-      }
-      if (!CheckKeys(noise,
-                     {"accel_std", "yaw_accel_std", "z_drift_std", "pos_std", "z_std", "yaw_std",
-                      "init_speed_std", "init_yaw_rate_std", "speed_std"},
-                     path + " (noise)", error)) {
-        return false;
-      }
-      NoiseParams& params = config.tracker.noise;
-      params.accel_std = noise.value("accel_std", params.accel_std);
-      params.yaw_accel_std = noise.value("yaw_accel_std", params.yaw_accel_std);
-      params.z_drift_std = noise.value("z_drift_std", params.z_drift_std);
-      params.pos_std = noise.value("pos_std", params.pos_std);
-      params.z_std = noise.value("z_std", params.z_std);
-      params.yaw_std = noise.value("yaw_std", params.yaw_std);
-      params.init_speed_std = noise.value("init_speed_std", params.init_speed_std);
-      params.init_yaw_rate_std = noise.value("init_yaw_rate_std", params.init_yaw_rate_std);
-      params.speed_std = noise.value("speed_std", params.speed_std);
+    if (root.contains("noise") &&
+        !ParseNoise(root.at("noise"), path, &config.tracker.noise, error)) {
+      return false;
+    }
+    // After the global settings, because each class starts from them.
+    if (root.contains("per_class") &&
+        !ParsePerClass(root.at("per_class"), path, &config.tracker, error)) {
+      return false;
     }
 
     *out = config;
