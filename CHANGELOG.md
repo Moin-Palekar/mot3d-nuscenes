@@ -4,6 +4,27 @@ All notable changes to this project are listed here, one section per version tag
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-02
+
+M3: real data, official scores, tuning. Best: 0.598 AMOTA on the validation set
+(`configs/best.json`), up from 0.588 with defaults, with ID switches down from 1367 to 602.
+Ground-truth boxes as input score 0.917. CenterPoint's tracker on the same detections: 0.667.
+
+### Added
+
+- `run_tracker` app: tracks every validation scene and writes a nuScenes submission.
+- JSON run configs: unknown keys are rejected, missing keys keep their defaults.
+- Detector speed as a measurement (`use_velocity`): a scalar Kalman update of speed, with the
+  detector velocity projected onto the track's heading.
+- Optional coasting (`coast_score_decay`): missed tracks are still reported at their predicted
+  position, with the score multiplied by the decay once per missed frame.
+- Scripts: `evaluate.sh` (official devkit scoring), `make_gt_detections.py` (ground-truth sanity
+  check), `run_experiment.sh`, `results_table.py`, and `plot_bev.py` (bird's-eye-view frames and
+  GIF).
+- `docs/tuning.md`: every tuning experiment, plus a like-for-like comparison with CenterPoint's
+  tracker showing the gap is in small classes.
+- README v1 with results and a bird's-eye-view GIF.
+
 ## [0.2.0] - 2026-11-20
 
 M2: the tracker itself, tested on synthetic data.
