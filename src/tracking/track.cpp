@@ -19,13 +19,25 @@ Track StartTrack(const Detection& det, int id, const NoiseParams& noise) {
   track.filter = InitFilter(ToMeasurement(det), speed, noise);
   track.size = det.size;
   track.score = det.score;
+  track.det_velocity = det.velocity;
+  track.det_velocity_valid = det.velocity_valid;
   track.hits = 1;
   track.misses = 0;
   return track;
 }
 
-void PredictTrack(double dt, const NoiseParams& noise, MotionModel model, Track* track) {
+void PredictTrack(double dt, const NoiseParams& noise, MotionModel model, Track* track,
+                  bool velocity_motion) {
+  const double x = track->filter.mean[kX];
+  const double y = track->filter.mean[kY];
   PredictFilter(dt, noise, &track->filter, model);
+  if (velocity_motion && track->det_velocity_valid) {
+    // The heading of a small object (a pedestrian is roughly round) is a guess, so
+    // moving along it can send the prediction the wrong way. The detector measures
+    // velocity over 10 lidar sweeps, so its direction is reliable.
+    track->filter.mean[kX] = x + track->det_velocity.x() * dt;
+    track->filter.mean[kY] = y + track->det_velocity.y() * dt;
+  }
 }
 
 void UpdateTrack(const Detection& det, const NoiseParams& noise, Track* track, bool use_velocity) {
@@ -39,6 +51,10 @@ void UpdateTrack(const Detection& det, const NoiseParams& noise, Track* track, b
   }
   track->size = det.size;
   track->score = det.score;
+  if (det.velocity_valid) {
+    track->det_velocity = det.velocity;
+    track->det_velocity_valid = true;
+  }
   ++track->hits;
   track->misses = 0;  // a match ends the missed-in-a-row streak
 }

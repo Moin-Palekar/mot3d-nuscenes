@@ -19,6 +19,7 @@ enum class CostType { kMahalanobis, kEuclidean, kIou };
 // The settings one class can have of its own.
 struct ClassParams {
   double max_cost = 3.64;
+  bool velocity_motion = false;
   NoiseParams noise;
 };
 
@@ -34,6 +35,10 @@ struct TrackerParams {
 
   // Also blend the detector speed into every update (see UpdateSpeed).
   bool use_velocity = false;
+
+  // Predict position with the detector's velocity vector instead of moving along
+  // the heading (see PredictTrack).
+  bool velocity_motion = false;
 
   NoiseParams noise;
   TrackParams track;

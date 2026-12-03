@@ -37,6 +37,7 @@ ClassParams ParamsFor(const TrackerParams& params, ClassId cls) {
   ClassParams global;
   global.max_cost = params.max_cost;
   global.noise = params.noise;
+  global.velocity_motion = params.velocity_motion;
   return global;
 }
 
@@ -51,7 +52,8 @@ std::vector<TrackedBox> Tracker::Step(const std::vector<Detection>& detections, 
                                       const std::string& sample_token) {
   // 1. Predict: move every track to where it should be now.
   for (Track& track : tracks_) {
-    PredictTrack(dt, ForClass(track.cls).noise, params_.motion_model, &track);
+    const ClassParams& own = ForClass(track.cls);
+    PredictTrack(dt, own.noise, params_.motion_model, &track, own.velocity_motion);
   }
 
   // 2 and 3. Score every pair, then match.

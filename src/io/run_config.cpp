@@ -99,12 +99,13 @@ bool ParsePerClass(const Json& per_class, const std::string& path, TrackerParams
       *error = where + ": must be a JSON object";
       return false;
     }
-    if (!CheckKeys(entry, {"max_cost", "noise"}, where, error)) {
+    if (!CheckKeys(entry, {"max_cost", "noise", "velocity_motion"}, where, error)) {
       return false;
     }
     ClassParams own;
     own.max_cost = entry.value("max_cost", tracker->max_cost);
     own.noise = tracker->noise;
+    own.velocity_motion = entry.value("velocity_motion", tracker->velocity_motion);
     if (entry.contains("noise") && !ParseNoise(entry.at("noise"), where, &own.noise, error)) {
       return false;
     }
@@ -129,7 +130,7 @@ bool LoadRunConfig(const std::string& path, RunConfig* out, std::string* error) 
     }
     if (!CheckKeys(root,
                    {"min_score", "motion_model", "cost", "max_cost", "min_hits", "max_misses",
-                    "noise", "use_velocity", "coast_score_decay", "per_class"},
+                    "noise", "use_velocity", "coast_score_decay", "per_class", "velocity_motion"},
                    path, error)) {
       return false;
     }
@@ -151,6 +152,7 @@ bool LoadRunConfig(const std::string& path, RunConfig* out, std::string* error) 
     config.tracker.track.min_hits = root.value("min_hits", config.tracker.track.min_hits);
     config.tracker.track.max_misses = root.value("max_misses", config.tracker.track.max_misses);
     config.tracker.use_velocity = root.value("use_velocity", config.tracker.use_velocity);
+    config.tracker.velocity_motion = root.value("velocity_motion", config.tracker.velocity_motion);
     config.tracker.track.coast_score_decay =
         root.value("coast_score_decay", config.tracker.track.coast_score_decay);
 

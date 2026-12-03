@@ -34,13 +34,20 @@ struct Track {
 
   int hits = 0;    // total frames this track was matched (birth counts as one)
   int misses = 0;  // frames in a row with no match
+
+  // The detector's velocity from the latest matched detection that had one
+  // (global frame, m/s). Kept through missed frames. Used by velocity motion.
+  Eigen::Vector2d det_velocity = Eigen::Vector2d::Zero();
+  bool det_velocity_valid = false;
 };
 
 // Birth: a new track from an unmatched detection.
 Track StartTrack(const Detection& det, int id, const NoiseParams& noise);
 
-// Moves the track's belief forward by dt seconds.
-void PredictTrack(double dt, const NoiseParams& noise, MotionModel model, Track* track);
+// Moves the track's belief forward by dt seconds. With velocity_motion, the
+// position moves by the detector's velocity vector instead of along the heading.
+void PredictTrack(double dt, const NoiseParams& noise, MotionModel model, Track* track,
+                  bool velocity_motion = false);
 
 // Blends a matched detection into the track.
 // With use_velocity, the detector speed is also blended in (see UpdateSpeed).
