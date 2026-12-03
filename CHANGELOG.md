@@ -4,6 +4,24 @@ All notable changes to this project are listed here, one section per version tag
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-03
+
+M5: speed and static analysis. The tracking step takes 0.27 ms per frame on average (p99 1.2 ms)
+on a laptop, one thread, down from 2.62 ms (p99 11.3 ms). AMOTA unchanged at 0.667.
+
+### Added
+
+- `run_tracker` prints per-frame tracking time: mean, median, p99 and max.
+- clang-tidy (`.clang-tidy`: bugprone, performance and clang-analyzer checks, with the three
+  turned-off checks explained) and a CI job that fails on any warning.
+
+### Changed
+
+- Matching solves one assignment table per class instead of one table for all classes: about
+  10 times faster, identical results. Pairs over a class gate are ruled out before solving.
+- `run_tracker` catches unexpected errors and reports them instead of crashing.
+- README: speed section and the full list of CI checks.
+
 ## [0.4.0] - 2026-12-03
 
 M4: per-class settings and velocity motion. 0.667 AMOTA on the validation set

@@ -11,7 +11,7 @@ Each frame, it takes the 3D boxes a lidar detector found, links them to the obje
 already following, and keeps a stable ID for every car, pedestrian and cyclist over time.
 
 **Result: 66.7 AMOTA** on the nuScenes validation set (150 scenes, 6019 frames), level with
-CenterPoint's own tracker on the same detections.
+CenterPoint's own tracker on the same detections, at **0.27 ms per frame** on a laptop.
 
 ![Bird's-eye view of scene-0103](docs/media/bev_scene-0103_best.gif)
 
@@ -41,8 +41,8 @@ Every setting can differ per class and lives in a JSON config (`configs/best.jso
 
 I wrote the filter, the analytic Jacobians, the Hungarian solver, the track lifecycle and
 the JSON run configs myself. The only libraries are Eigen for the maths and nlohmann/json
-for reading files. 117 unit tests run in CI, plus a second CI job under AddressSanitizer
-and UndefinedBehaviorSanitizer.
+for reading files. CI runs 120 unit tests, the same tests again under AddressSanitizer and
+UndefinedBehaviorSanitizer, clang-tidy static analysis, and a formatting check on every push.
 
 ## Results
 
@@ -102,6 +102,22 @@ scored it the same way: 0.667 against my 0.598. The gap was mostly small objects
   choice, which favours the confident detections AMOTA weighs most), two-stage matching of high-
   then low-confidence detections, and removing duplicate detections before tracking.
 
+## Speed
+
+One thread, Release build, on a MacBook Air, timing only the tracking step of each frame
+(84 detections per frame on average). nuScenes delivers a frame every 500 ms.
+
+| Matching | Mean | Median | p99 | Max |
+|---|---|---|---|---|
+| One assignment table for all classes | 2.62 ms | 1.84 ms | 11.3 ms | 27.4 ms |
+| One table per class | **0.27 ms** | **0.18 ms** | **1.2 ms** | **1.9 ms** |
+
+The Hungarian solver's work grows with the cube of the table size, and I was building one table
+with every track against every detection. Classes never match each other, so most of that table
+was ruled out anyway. Solving one small table per class is about 10 times faster, and AMOTA is
+unchanged at 0.667 (every class identical to three decimals). `run_tracker` prints these numbers
+on every run.
+
 ## Reproduce
 
 Needs CMake, Ninja, a C++17 compiler and Eigen. Scoring and plots need Python 3 with
@@ -146,7 +162,7 @@ docs/            SPEC.md, tuning.md
 - [x] End-to-end runner, official scoring, ground-truth sanity check
 - [x] Tuning log and like-for-like comparison with CenterPoint's tracker
 - [x] Per-class gates and coasting, velocity motion: level with CenterPoint's tracker
-- [ ] Timing benchmarks and clang-tidy
+- [x] Timing, a 10x faster per-class solver, and clang-tidy in CI
 - [ ] ROS 2 node with live visualisation
 - [ ] Interactive browser demo: the tracker compiled to WebAssembly, camera and bird's-eye views
 
