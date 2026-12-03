@@ -4,6 +4,27 @@ All notable changes to this project are listed here, one section per version tag
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-03
+
+M4: per-class settings and velocity motion. 0.667 AMOTA on the validation set
+(`configs/best.json`), up from 0.598, level with CenterPoint's tracker (0.667) on the same
+detections, with higher recall (0.721 vs 0.705) and lower position error (0.53 m vs 0.57 m).
+
+### Added
+
+- Per-class settings (`per_class` in the run config): each class can have its own gate,
+  noise, motion and coasting; anything not listed uses the global value.
+- Velocity motion (`velocity_motion`): predicts position with the detector's velocity vector
+  instead of moving along the box heading, which is unreliable for pedestrians.
+- Per-class coasting (`coast_score_decay` inside `per_class`).
+- Experiment configs for every M4 run, logged in `docs/tuning.md`.
+
+### Changed
+
+- `configs/best.json` is now the M4 config: centre-distance matching, per-class gates, velocity
+  motion, and coasting off for cars and pedestrians.
+- README: M4 results, the three changes that closed the gap, trade-offs and next ideas.
+
 ## [0.3.0] - 2026-12-02
 
 M3: real data, official scores, tuning. Best: 0.598 AMOTA on the validation set
