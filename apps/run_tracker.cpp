@@ -4,6 +4,8 @@
 // Usage: run_tracker <detections.json> <table_dir> <submission.json> [config.json]
 // Without a config file, every setting keeps its default value.
 
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <iostream>
 #include <string>
@@ -49,6 +51,8 @@ int main(int argc, char** argv) {
   std::unordered_map<std::string, std::vector<mot3d::TrackedBox>> results;
   std::size_t scenes_run = 0;
   std::size_t boxes_written = 0;
+  std::size_t detections_seen = 0;
+  std::vector<double> step_ms;  // time of each Step() call, for the timing summary
 
   for (const mot3d::Scene& scene : scenes) {
     // Only scenes covered by the detection file (the 150 val scenes) are tracked.
@@ -68,8 +72,12 @@ int main(int argc, char** argv) {
       const double dt = scene_frame.timestamp - previous_time;  // 0 on the first frame
       previous_time = scene_frame.timestamp;
 
+      const auto start = std::chrono::steady_clock::now();
       std::vector<mot3d::TrackedBox> boxes =
           tracker.Step(it->second.detections, dt, scene_frame.sample_token);
+      const auto stop = std::chrono::steady_clock::now();
+      step_ms.push_back(std::chrono::duration<double, std::milli>(stop - start).count());
+      detections_seen += it->second.detections.size();
       boxes_written += boxes.size();
       results[scene_frame.sample_token] = std::move(boxes);
     }
@@ -93,5 +101,22 @@ int main(int argc, char** argv) {
             << "frames: " << results.size() << "\n"
             << "boxes:  " << boxes_written << "\n"
             << "wrote " << output_path << "\n";
+
+  // Time per frame for Step() alone: predict, match, update and report. Loading the
+  // files and writing the submission are not included. One thread, Release build.
+  if (!step_ms.empty()) {
+    std::sort(step_ms.begin(), step_ms.end());
+    double total_ms = 0.0;
+    for (double ms : step_ms) {
+      total_ms += ms;
+    }
+    const double count = static_cast<double>(step_ms.size());
+    const auto percentile = [&step_ms, count](double p) {
+      return step_ms[static_cast<std::size_t>(p * (count - 1.0))];
+    };
+    std::cout << "detections per frame: " << static_cast<double>(detections_seen) / count << "\n"
+              << "step time (ms): mean " << total_ms / count << ", median " << percentile(0.5)
+              << ", p99 " << percentile(0.99) << ", max " << step_ms.back() << "\n";
+  }
   return 0;
 }
