@@ -153,7 +153,7 @@ apps/            run_tracker command-line tool
 tests/           GoogleTest unit tests
 configs/         best.json and one JSON file per tuning experiment
 scripts/         scoring, experiments, results tables, plots
-docs/            SPEC.md, tuning.md
+docs/            tuning.md (every experiment), media/
 ```
 
 ## Roadmap
@@ -165,8 +165,6 @@ docs/            SPEC.md, tuning.md
 - [x] Timing, a 10x faster per-class solver, and clang-tidy in CI
 - [ ] ROS 2 node with live visualisation
 - [ ] Interactive browser demo: the tracker compiled to WebAssembly, camera and bird's-eye views
-
-See [docs/SPEC.md](docs/SPEC.md) for the full system specification.
 
 ## License
 
