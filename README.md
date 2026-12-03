@@ -10,7 +10,8 @@ and scored it on the official nuScenes tracking benchmark.
 Each frame, it takes the 3D boxes a lidar detector found, links them to the objects it is
 already following, and keeps a stable ID for every car, pedestrian and cyclist over time.
 
-**Result: 59.8 AMOTA** on the nuScenes validation set (150 scenes, 6019 frames).
+**Result: 66.7 AMOTA** on the nuScenes validation set (150 scenes, 6019 frames), level with
+CenterPoint's own tracker on the same detections.
 
 ![Bird's-eye view of scene-0103](docs/media/bev_scene-0103_best.gif)
 
@@ -23,21 +24,24 @@ within 2 m. Made with `scripts/plot_bev.py`.*
 For every frame:
 
 1. **Predict.** An extended Kalman filter moves each track forward to the current time
-   with a constant turn rate and velocity (CTRV) motion model. State: x, y, z, heading,
-   speed, turn rate.
-2. **Score every track-detection pair.** Mahalanobis distance between the predicted box and
-   each detection of the same class, so a track that is uncertain accepts a larger error.
-3. **Assign.** The Hungarian algorithm picks the pairing with the lowest total cost; pairs
-   above the gate stay unmatched.
+   (state: x, y, z, heading, speed, turn rate). The position is moved by the detector's
+   velocity vector, because a box heading is a guess for objects like pedestrians.
+2. **Score every track-detection pair.** Distance between the predicted centre and each
+   detection of the same class. Mahalanobis distance and 3D IoU are also implemented.
+3. **Assign.** The Hungarian algorithm picks the pairing with the lowest total cost. Each class
+   has its own gate: 1 m for pedestrians, 2 m for cars, 5.5 m for buses.
 4. **Update.** Matched tracks correct their state with the detected position and heading,
    plus the detector's own speed estimate, and take the detection's size.
-5. **Manage tracks.** Unmatched detections start new tracks. Tracks that miss a frame keep
-   being reported at their predicted position with a lower score, and are deleted after
-   too many misses.
+5. **Manage tracks.** Unmatched detections start new tracks. For classes that flicker in and
+   out of detection (bicycles, motorcycles, large vehicles), a missed track keeps being
+   reported at its prediction with a lower score; for cars and pedestrians it is not.
+   Tracks are deleted after too many misses.
+
+Every setting can differ per class and lives in a JSON config (`configs/best.json`).
 
 I wrote the filter, the analytic Jacobians, the Hungarian solver, the track lifecycle and
 the JSON run configs myself. The only libraries are Eigen for the maths and nlohmann/json
-for reading files. 106 unit tests run in CI, plus a second CI job under AddressSanitizer
+for reading files. 117 unit tests run in CI, plus a second CI job under AddressSanitizer
 and UndefinedBehaviorSanitizer.
 
 ## Results
@@ -49,7 +53,10 @@ CenterPoint's released validation file.
 |---|---|---|---|---|
 | Ground-truth boxes as input (sanity check) | 0.917 | | | 91 |
 | My tracker, default settings | 0.588 | 0.718 | 0.657 | 1367 |
-| My tracker, tuned (`configs/best.json`) | **0.598** | 0.579 | 0.677 | 602 |
+| Tuned lifecycle and detector speed (v0.3.0) | 0.598 | 0.579 | 0.677 | 602 |
+| + centre-distance gate, per-class gates | 0.646 | 0.553 | 0.706 | 703 |
+| + velocity motion | 0.661 | **0.523** | **0.724** | **540** |
+| + per-class coasting (`configs/best.json`) | **0.667** | 0.533 | 0.721 | 981 |
 | CenterPoint's tracker, same detections | 0.667 | 0.573 | 0.705 | 616 |
 
 **I checked the tracker before trusting any number.** A low score can mean the tracking
@@ -57,30 +64,43 @@ logic is wrong, or that the detections are noisy. To tell them apart, I fed in t
 annotated boxes as if they were detections. The tracker scored 0.917, so the logic works,
 and the rest of the table is about noise and modelling choices.
 
-**Tuning** (every experiment is in [docs/tuning.md](docs/tuning.md)): using the detector's
-speed in every update, showing new tracks right away, and coasting through short gaps cut
-ID switches by 56% (1367 to 602) and position error from 0.72 m to 0.58 m.
+**Then I compared like for like.** I ran CenterPoint's tracker on the same detection file and
+scored it the same way: 0.667 against my 0.598. The gap was mostly small objects (pedestrians
+0.560 vs 0.770), and my pedestrian boxes sat 0.53 m from the truth against 0.39 m.
 
-**I am 6.9 points behind CenterPoint's tracker, and I wanted to know exactly why.** I ran
-their tracker on the same detection file and scored it the same way. ID switches are about
-equal, and on buses and trucks we are within 0.01. The whole gap is small objects:
+**Three changes closed it, each with a measured reason** (every run is in
+[docs/tuning.md](docs/tuning.md)):
+
+1. **Separate matching from position trust.** Trusting detections more helped pedestrians but
+   hurt buses, because in my Mahalanobis cost the same setting also tightened the matching
+   gate. Matching on plain centre distance removed that link: 0.598 to 0.639.
+2. **Predict with the detector's velocity.** My motion model moved objects along their box
+   heading, which for a person is close to a guess. The detector measures velocity over 10 lidar
+   sweeps, so its direction is reliable. Every class improved: 0.646 to 0.661.
+3. **Set gates and coasting per class.** Classes never match each other, so one run can try a
+   different setting for every class. Coasting through missed frames helps bicycles and buses,
+   which flicker in and out of detection, and hurts pedestrians and cars, which do not.
 
 | Class | My tracker | CenterPoint |
 |---|---|---|
-| pedestrian | 0.560 | 0.770 |
-| bicycle | 0.349 | 0.476 |
-| car | 0.779 | 0.838 |
+| bus | **0.863** | 0.848 |
+| car | **0.840** | 0.838 |
+| truck | **0.687** | 0.680 |
+| motorcycle | **0.645** | 0.602 |
+| bicycle | **0.482** | 0.476 |
+| trailer | 0.454 | **0.457** |
+| pedestrian | 0.695 | **0.770** |
 
-My pedestrian boxes sit 0.53 m from the truth on average, against 0.39 m for CenterPoint,
-which reports the detection position directly. My filter blends the detection with its own
-prediction, and that prediction moves an object along its heading, which is reliable for a
-car and noisy for a person.
+**What I would tell you before you trust 0.667:**
 
-So I told the filter to trust detections more (`pos_std` 0.5 to 0.1). Pedestrians improved
-to 0.586, but buses and cars got worse, because the same setting also tightens the matching
-gate. One knob was doing two jobs, and no single value suits every class. That is what I am
-working on next: per-class parameters, and separating the matching gate from the position
-update.
+- **It trades identity for score.** Turning coasting off for cars and pedestrians raises ID
+  switches (540 to 981). When stable identities matter more, for example as input to motion
+  prediction, the velocity-motion config (0.661, 540 ID switches) is the better choice.
+- **The settings were chosen on the validation set,** which is also where they are scored, so
+  the number is slightly optimistic. CenterPoint's tracker was tuned the same way.
+- **Pedestrians are still behind.** Next ideas: score-ordered greedy matching (CenterPoint's
+  choice, which favours the confident detections AMOTA weighs most), two-stage matching of high-
+  then low-confidence detections, and removing duplicate detections before tracking.
 
 ## Reproduce
 
@@ -125,10 +145,10 @@ docs/            SPEC.md, tuning.md
 - [x] Filter, motion models, costs, Hungarian assignment, track lifecycle
 - [x] End-to-end runner, official scoring, ground-truth sanity check
 - [x] Tuning log and like-for-like comparison with CenterPoint's tracker
-- [ ] Per-class parameters; separate matching gate from position update; ablations
-      (CTRV vs constant velocity, cost functions)
+- [x] Per-class gates and coasting, velocity motion: level with CenterPoint's tracker
 - [ ] Timing benchmarks and clang-tidy
-- [ ] Failure gallery and camera view next to the bird's-eye view
+- [ ] ROS 2 node with live visualisation
+- [ ] Interactive browser demo: the tracker compiled to WebAssembly, camera and bird's-eye views
 
 See [docs/SPEC.md](docs/SPEC.md) for the full system specification.
 
