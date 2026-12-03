@@ -1,0 +1,8 @@
+{
+  "use_velocity": true,
+  "min_hits": 1,
+  "coast_score_decay": 0.25,
+  "cost": "euclidean",
+  "max_cost": 2.0,
+  "noise": {"pos_std": 0.1}
+}
