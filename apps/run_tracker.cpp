@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <exception>
 #include <iostream>
 #include <string>
 #include <unordered_map>
@@ -19,7 +20,10 @@
 #include "mot3d/io/submission_writer.h"
 #include "mot3d/tracking/tracker.h"
 
-int main(int argc, char** argv) {
+namespace {
+
+// Everything main does; main only adds the safety net around it.
+int Run(int argc, char** argv) {
   if (argc != 4 && argc != 5) {
     std::cerr << "usage: " << argv[0]
               << " <detections.json> <table_dir> <submission.json> [config.json]\n";
@@ -119,4 +123,19 @@ int main(int argc, char** argv) {
               << ", p99 " << percentile(0.99) << ", max " << step_ms.back() << "\n";
   }
   return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  // Turn any unexpected error (for example running out of memory on a huge input)
+  // into a clear message and a failure code instead of an abrupt crash.
+  try {
+    return Run(argc, argv);
+  } catch (const std::exception& e) {
+    std::cerr << "run_tracker failed: " << e.what() << "\n";
+  } catch (...) {
+    std::cerr << "run_tracker failed with an unknown error\n";
+  }
+  return 1;
 }

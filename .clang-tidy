@@ -1,0 +1,19 @@
+# Static analysis for src/ and apps/. Run: see docs or CI.
+#
+# Turned off on purpose:
+# - bugprone-easily-swappable-parameters: flags every function taking two doubles in a
+#   row, which is normal in the maths code.
+# - performance-enum-size: suggests 1-byte enums; ours are never stored in bulk, so the
+#   saving is zero and int avoids conversions when indexing the state vector.
+# - clang-analyzer-optin.performance.Padding: suggests reordering Track's fields to save
+#   padding; with a few hundred tracks the saving is negligible, and the current order
+#   keeps related fields together.
+Checks: >
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  performance-*,
+  -performance-enum-size,
+  clang-analyzer-*,
+  -clang-analyzer-optin.performance.Padding
+WarningsAsErrors: ''
+HeaderFilterRegex: 'include/mot3d/.*'
