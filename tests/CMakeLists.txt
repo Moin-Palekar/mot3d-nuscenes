@@ -26,6 +26,7 @@ add_executable(mot3d_tests
   test_per_class.cpp
   test_velocity_motion.cpp
   test_per_class_coast.cpp
+  test_class_split.cpp
 )
 
 target_link_libraries(mot3d_tests PRIVATE

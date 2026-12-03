@@ -45,7 +45,6 @@ ClassParams ParamsFor(const TrackerParams& params, ClassId cls) {
 Tracker::Tracker(const TrackerParams& params) : params_(params) {
   for (std::size_t c = 0; c < kNumClasses; ++c) {
     class_params_[c] = ParamsFor(params_, static_cast<ClassId>(c));
-    largest_max_cost_ = std::max(largest_max_cost_, class_params_[c].max_cost);
   }
 }
 
@@ -57,41 +56,62 @@ std::vector<TrackedBox> Tracker::Step(const std::vector<Detection>& detections, 
     PredictTrack(dt, own.noise, params_.motion_model, &track, own.velocity_motion);
   }
 
-  // 2 and 3. Score every pair, then match.
+  // 2 and 3. Score and match one class at a time. Classes never match each other, so
+  // one small table per class gives the same matches as one big table with every
+  // cross-class pair ruled out, and the solver's work grows with the cube of the table size.
   std::vector<int> new_detections;
-  if (tracks_.empty()) {
-    // With no tracks the table has no rows, so the solver cannot see the
-    // detections. Every detection starts a new track.
-    for (std::size_t d = 0; d < detections.size(); ++d) {
-      new_detections.push_back(static_cast<int>(d));
+  std::array<std::vector<int>, kNumClasses> class_tracks;
+  std::array<std::vector<int>, kNumClasses> class_detections;
+  for (std::size_t t = 0; t < tracks_.size(); ++t) {
+    class_tracks[static_cast<std::size_t>(tracks_[t].cls)].push_back(static_cast<int>(t));
+  }
+  for (std::size_t d = 0; d < detections.size(); ++d) {
+    class_detections[static_cast<std::size_t>(detections[d].cls)].push_back(static_cast<int>(d));
+  }
+  for (std::size_t c = 0; c < kNumClasses; ++c) {
+    const std::vector<int>& rows = class_tracks[c];      // tracks of this class
+    const std::vector<int>& cols = class_detections[c];  // detections of this class
+    if (rows.empty()) {
+      // No tracks of this class: the solver cannot take a table with no rows, and every
+      // detection starts a new track anyway.
+      new_detections.insert(new_detections.end(), cols.begin(), cols.end());
+      continue;
     }
-  } else {
-    CostMatrix costs(tracks_.size(), std::vector<double>(detections.size()));
-    for (std::size_t t = 0; t < tracks_.size(); ++t) {
-      const ClassParams& own = ForClass(tracks_[t].cls);
-      for (std::size_t d = 0; d < detections.size(); ++d) {
-        double cost = PairCost(tracks_[t], detections[d], params_.cost_type, own.noise);
-        // The solver gates every pair at the loosest gate of any class. A class
-        // with a tighter gate rules out its own pairs here, the same way a class
-        // mismatch does. With no per-class settings every gate equals the loosest
-        // one, so nothing changes.
-        if (own.max_cost < largest_max_cost_ && cost > own.max_cost) {
+    if (cols.empty()) {
+      for (int t : rows) {
+        MarkMissed(&tracks_[t]);
+      }
+      continue;
+    }
+
+    const ClassParams& own = class_params_[c];
+    CostMatrix costs(rows.size(), std::vector<double>(cols.size()));
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+      for (std::size_t k = 0; k < cols.size(); ++k) {
+        double cost = PairCost(tracks_[rows[r]], detections[cols[k]], params_.cost_type, own.noise);
+        // A pair over the class gate is ruled out before solving, so it cannot change
+        // which other pairs get matched.
+        if (cost > own.max_cost) {
           cost = std::numeric_limits<double>::infinity();
         }
-        costs[t][d] = cost;
+        costs[r][k] = cost;
       }
     }
-    const Assignment assignment = SolveAssignment(costs, largest_max_cost_);
+    const Assignment assignment = SolveAssignment(costs, own.max_cost);
 
-    // 4. Apply the result.
-    for (const auto& [t, d] : assignment.matches) {
-      UpdateTrack(detections[d], ForClass(tracks_[t].cls).noise, &tracks_[t], params_.use_velocity);
+    // 4. Apply the result, mapping table rows and columns back to tracks and detections.
+    for (const auto& [r, k] : assignment.matches) {
+      UpdateTrack(detections[cols[k]], own.noise, &tracks_[rows[r]], params_.use_velocity);
     }
-    for (int t : assignment.unmatched_tracks) {
-      MarkMissed(&tracks_[t]);
+    for (int r : assignment.unmatched_tracks) {
+      MarkMissed(&tracks_[rows[r]]);
     }
-    new_detections = assignment.unmatched_detections;
+    for (int k : assignment.unmatched_detections) {
+      new_detections.push_back(cols[k]);
+    }
   }
+  // Births in detection order, so track ids do not depend on the order of the class loop.
+  std::sort(new_detections.begin(), new_detections.end());
   for (int d : new_detections) {
     tracks_.push_back(StartTrack(detections[d], next_id_++, ForClass(detections[d].cls).noise));
   }

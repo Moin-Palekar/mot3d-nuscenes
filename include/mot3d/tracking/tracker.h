@@ -78,7 +78,6 @@ class Tracker {
 
   TrackerParams params_;
   std::array<ClassParams, kNumClasses> class_params_;  // resolved once, in the constructor
-  double largest_max_cost_ = 0.0;                      // the loosest gate of any class
   std::vector<Track> tracks_;
   int next_id_ = 0;
 };
