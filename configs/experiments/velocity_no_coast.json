@@ -1,0 +1,15 @@
+{
+  "use_velocity": true,
+  "min_hits": 1,
+  "coast_score_decay": 0.0,
+  "cost": "euclidean",
+  "max_cost": 2.0,
+  "noise": {"pos_std": 0.1},
+  "velocity_motion": true,
+  "per_class": {
+    "bus": {"max_cost": 5.5},
+    "motorcycle": {"max_cost": 3.0},
+    "pedestrian": {"max_cost": 1.0},
+    "bicycle": {"max_cost": 1.5}
+  }
+}

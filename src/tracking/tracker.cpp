@@ -38,6 +38,7 @@ ClassParams ParamsFor(const TrackerParams& params, ClassId cls) {
   global.max_cost = params.max_cost;
   global.noise = params.noise;
   global.velocity_motion = params.velocity_motion;
+  global.coast_score_decay = params.track.coast_score_decay;
   return global;
 }
 
@@ -104,9 +105,13 @@ std::vector<TrackedBox> Tracker::Step(const std::vector<Detection>& detections, 
   // 6. Report the tracks that are confirmed and were seen this frame.
   std::vector<TrackedBox> reported;
   for (const Track& track : tracks_) {
-    if (ShouldReport(track, params_.track)) {
+    // Coasting is per class: a missed pedestrian or car is usually really gone,
+    // while bicycles and large vehicles flicker in and out of detection.
+    TrackParams report = params_.track;
+    report.coast_score_decay = ForClass(track.cls).coast_score_decay;
+    if (ShouldReport(track, report)) {
       TrackedBox box = ToTrackedBox(track, sample_token);
-      box.box.score = ReportedScore(track, params_.track);
+      box.box.score = ReportedScore(track, report);
       reported.push_back(box);
     }
   }

@@ -99,13 +99,15 @@ bool ParsePerClass(const Json& per_class, const std::string& path, TrackerParams
       *error = where + ": must be a JSON object";
       return false;
     }
-    if (!CheckKeys(entry, {"max_cost", "noise", "velocity_motion"}, where, error)) {
+    if (!CheckKeys(entry, {"max_cost", "noise", "velocity_motion", "coast_score_decay"}, where,
+                   error)) {
       return false;
     }
     ClassParams own;
     own.max_cost = entry.value("max_cost", tracker->max_cost);
     own.noise = tracker->noise;
     own.velocity_motion = entry.value("velocity_motion", tracker->velocity_motion);
+    own.coast_score_decay = entry.value("coast_score_decay", tracker->track.coast_score_decay);
     if (entry.contains("noise") && !ParseNoise(entry.at("noise"), where, &own.noise, error)) {
       return false;
     }

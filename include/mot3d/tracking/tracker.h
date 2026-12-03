@@ -20,6 +20,7 @@ enum class CostType { kMahalanobis, kEuclidean, kIou };
 struct ClassParams {
   double max_cost = 3.64;
   bool velocity_motion = false;
+  double coast_score_decay = 0.0;  // see TrackParams; 0 turns coasting off
   NoiseParams noise;
 };
 
