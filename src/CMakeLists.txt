@@ -1,4 +1,4 @@
-# Core library. Deliberately has NO ROS dependency — the ROS 2 node in
+# Core library. Deliberately has NO ROS dependency: the ROS 2 node in
 # ros2/ links against this, not the other way round.
 add_library(mot3d_core
   io/detection.cpp

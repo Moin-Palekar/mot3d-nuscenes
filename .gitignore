@@ -5,7 +5,7 @@ cmake_build_*/
 compile_commands.json
 .cache/
 
-# Data — never commit datasets or detection files
+# Data: never commit datasets or detection files
 /data/
 *.json.gz
 infos_*.json
@@ -13,7 +13,7 @@ infos_*.json
 *.pth
 v1.0-*/
 
-# Results — large, regenerable
+# Results: large, regenerable
 results/
 *.submission.json
 

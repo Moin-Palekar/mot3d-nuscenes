@@ -24,7 +24,7 @@ TEST(ClassId, RoundTripsThroughString) {
 
 // Pins the exact strings nuScenes expects. These appear in both the detection
 // file we read and the submission file we write, so they are not ours to
-// change — a typo here would make the scorer reject the submission.
+// change: a typo here would make the scorer reject the submission.
 TEST(ClassId, NamesMatchNuScenesVocabulary) {
   EXPECT_STREQ(ToString(ClassId::kBicycle), "bicycle");
   EXPECT_STREQ(ToString(ClassId::kBus), "bus");
@@ -36,7 +36,7 @@ TEST(ClassId, NamesMatchNuScenesVocabulary) {
 }
 
 // The detector emits 10 classes; nuScenes evaluates 7 for tracking. The three
-// extras must be rejected so the loader skips them — a submission containing
+// extras must be rejected so the loader skips them: a submission containing
 // them is rejected outright by the official scorer.
 TEST(ClassId, RejectsNonTrackingClasses) {
   ClassId cls = ClassId::kCar;

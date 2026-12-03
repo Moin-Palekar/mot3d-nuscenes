@@ -32,7 +32,7 @@ struct Detection {
   Eigen::Vector3d center = Eigen::Vector3d::Zero();
 
   // Box extents in metres, in nuScenes order: [width, length, height].
-  // NOT [length, width, height] — mixing these up silently corrupts 3D IoU.
+  // NOT [length, width, height]. Mixing these up silently corrupts 3D IoU.
   Eigen::Vector3d size = Eigen::Vector3d::Zero();
 
   // Heading in radians, normalised to (-pi, pi]. Extracted from the file's

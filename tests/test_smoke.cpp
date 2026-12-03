@@ -22,7 +22,7 @@ TEST(Smoke, EigenIsLinked) {
 }
 
 // Pins the Eigen version. If this fails, the FetchContent pin was bypassed
-// and a system Eigen is being used instead — the exact local/CI skew the pin
+// and a system Eigen is being used instead, the exact local/CI skew the pin
 // exists to prevent.
 TEST(Smoke, EigenVersionIsPinned) {
   EXPECT_EQ(EIGEN_WORLD_VERSION, 3);
