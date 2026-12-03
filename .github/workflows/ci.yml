@@ -69,3 +69,27 @@ jobs:
             exit 0
           fi
           clang-format --dry-run --Werror $FILES
+
+  static-analysis:
+    name: clang-tidy
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake
+          pip install -r requirements-dev.txt
+
+      - name: Configure (writes compile_commands.json)
+        run: cmake -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Run clang-tidy
+        run: |
+          FAILED=0
+          for f in src/*/*.cpp apps/*.cpp; do
+            clang-tidy -p build --warnings-as-errors='*' "$f" || FAILED=1
+          done
+          exit $FAILED
