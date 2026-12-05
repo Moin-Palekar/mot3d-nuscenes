@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(vision_msgs REQUIRED)
+find_package(mot3d_msgs REQUIRED)
 
 # Build the tracker library from the repo root. Tests and the command-line
 # runner are not needed here, so only mot3d_core gets built.
@@ -14,7 +16,12 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../.. ${CMAKE_BINARY_DIR}/mot3d_cor
                  EXCLUDE_FROM_ALL)
 
 add_executable(tracker_node src/tracker_node.cpp)
-target_link_libraries(tracker_node mot3d_core rclcpp::rclcpp)
+target_link_libraries(tracker_node
+  mot3d_core
+  rclcpp::rclcpp
+  ${vision_msgs_TARGETS}
+  ${mot3d_msgs_TARGETS}
+)
 
 install(TARGETS tracker_node DESTINATION lib/${PROJECT_NAME})
 
