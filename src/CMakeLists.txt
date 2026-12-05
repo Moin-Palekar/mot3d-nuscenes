@@ -18,7 +18,7 @@ add_library(mot3d_core
 )
 
 target_include_directories(mot3d_core PUBLIC
-  ${CMAKE_SOURCE_DIR}/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/../include
 )
 
 target_link_libraries(mot3d_core PUBLIC
