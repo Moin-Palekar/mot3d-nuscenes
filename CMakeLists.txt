@@ -23,16 +23,20 @@ include(FetchContent)
 
 # Pinned rather than using the system Eigen: Homebrew ships 5.x, Ubuntu 22.04
 # ships 3.4. Fetching a fixed version keeps local, CI, and Docker identical.
+# Eigen is header-only, so only its headers are needed. SOURCE_SUBDIR names a
+# folder with no CMakeLists.txt, which stops FetchContent from running Eigen's
+# own build: its targets (such as "uninstall") clash with ROS 2's.
 FetchContent_Declare(
   eigen
   GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
   GIT_TAG        3.4.0
   GIT_SHALLOW    TRUE
+  SOURCE_SUBDIR  headers-only
 )
-set(EIGEN_BUILD_DOC OFF CACHE BOOL "" FORCE)
-set(EIGEN_BUILD_TESTING OFF CACHE BOOL "" FORCE)
-set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(eigen)
+add_library(mot3d_eigen INTERFACE)
+target_include_directories(mot3d_eigen SYSTEM INTERFACE ${eigen_SOURCE_DIR})
+add_library(Eigen3::Eigen ALIAS mot3d_eigen)
 
 FetchContent_Declare(
   nlohmann_json
