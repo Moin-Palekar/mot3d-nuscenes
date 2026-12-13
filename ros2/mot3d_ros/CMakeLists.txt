@@ -8,6 +8,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(vision_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 find_package(mot3d_msgs REQUIRED)
 
 # Build the tracker library from the repo root. Tests and the command-line
@@ -30,6 +31,8 @@ target_link_libraries(detection_player
   mot3d_core
   rclcpp::rclcpp
   ${vision_msgs_TARGETS}
+  ${visualization_msgs_TARGETS}
+  tf2_ros::tf2_ros
   ${mot3d_msgs_TARGETS}
 )
 

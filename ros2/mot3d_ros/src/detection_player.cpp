@@ -5,10 +5,14 @@
 // exactly the input the offline evaluation used. Each message is stamped with
 // the recorded nuScenes timestamp, so the tracker's dt matches the recording
 // whatever the replay rate.
+//
+// Given an ego pose file (scripts/export_ego_poses.py), it also publishes the
+// map -> ego transform and a box for the ego car, so a viewer can follow it.
 
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -16,8 +20,13 @@
 #include <utility>
 #include <vector>
 
+#include <tf2_ros/transform_broadcaster.h>
+
+#include <geometry_msgs/msg/transform_stamped.hpp>
+#include <nlohmann/json.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <vision_msgs/msg/object_hypothesis_with_pose.hpp>
+#include <visualization_msgs/msg/marker.hpp>
 
 #include "mot3d/io/detection.h"
 #include "mot3d/io/detection_loader.h"
@@ -28,8 +37,10 @@
 
 namespace {
 
+using geometry_msgs::msg::Transform;
 using mot3d_msgs::msg::DetectionWithVelocity;
 using mot3d_msgs::msg::DetectionWithVelocityArray;
+using visualization_msgs::msg::Marker;
 
 // The inverse of the tracker node's conversion. ROS size is (length, width,
 // height); mot3d stores [width, length, height].
@@ -55,12 +66,58 @@ DetectionWithVelocity ToMsg(const mot3d::Detection& det, const std_msgs::msg::He
   return out;
 }
 
+// Reads the file written by scripts/export_ego_poses.py: sample token ->
+// {"translation": [x, y, z], "rotation": [w, x, y, z]}.
+std::unordered_map<std::string, Transform> LoadEgoPoses(const std::string& path) {
+  std::ifstream file(path);
+  if (!file) {
+    throw std::runtime_error("could not open ego poses " + path);
+  }
+  const nlohmann::json json = nlohmann::json::parse(file);
+  std::unordered_map<std::string, Transform> poses;
+  for (const auto& [token, pose] : json.items()) {
+    const auto& t = pose.at("translation");
+    const auto& r = pose.at("rotation");
+    Transform transform;
+    transform.translation.x = t.at(0).get<double>();
+    transform.translation.y = t.at(1).get<double>();
+    transform.translation.z = t.at(2).get<double>();
+    transform.rotation.w = r.at(0).get<double>();  // nuScenes order is [w, x, y, z]
+    transform.rotation.x = r.at(1).get<double>();
+    transform.rotation.y = r.at(2).get<double>();
+    transform.rotation.z = r.at(3).get<double>();
+    poses.emplace(token, transform);
+  }
+  return poses;
+}
+
+// A grey box for the ego car, drawn in its own frame so it moves with the
+// map -> ego transform.
+Marker EgoMarker(const std_msgs::msg::Header& header) {
+  Marker marker;
+  marker.header = header;
+  marker.header.frame_id = "ego";
+  marker.ns = "ego";
+  marker.id = 0;
+  marker.type = Marker::CUBE;
+  marker.action = Marker::ADD;
+  marker.pose.position.z = 0.75;  // centre of a 1.5 m tall box resting on the ground
+  marker.pose.orientation.w = 1.0;
+  marker.scale.x = 4.5;  // length, along the car's forward axis
+  marker.scale.y = 1.9;
+  marker.scale.z = 1.5;
+  marker.color.r = marker.color.g = marker.color.b = 0.8F;
+  marker.color.a = 0.9F;
+  return marker;
+}
+
 class DetectionPlayer : public rclcpp::Node {
  public:
   DetectionPlayer() : Node("mot3d_player") {
     const std::string detections_path = declare_parameter<std::string>("detections", "");
     const std::string table_dir = declare_parameter<std::string>("tables", "");
     const std::string config_path = declare_parameter<std::string>("config", "");
+    const std::string ego_poses_path = declare_parameter<std::string>("ego_poses", "");
     const std::string scene_name = declare_parameter<std::string>("scene", "scene-0103");
     const double rate = declare_parameter<double>("rate", 2.0);
     loop_ = declare_parameter<bool>("loop", true);
@@ -100,10 +157,20 @@ class DetectionPlayer : public rclcpp::Node {
     if (!found) {
       throw std::runtime_error("scene " + scene_name + " not found in " + table_dir);
     }
+
+    if (ego_poses_path.empty()) {
+      RCLCPP_WARN(get_logger(), "no 'ego_poses' parameter given, the ego frame is not published");
+    } else {
+      ego_poses_ = LoadEgoPoses(ego_poses_path);
+      RCLCPP_INFO(get_logger(), "%zu ego poses loaded from %s", ego_poses_.size(),
+                  ego_poses_path.c_str());
+    }
+
     RCLCPP_INFO(get_logger(), "%s: %zu frames, publishing on 'detections' at %.1f Hz",
                 scene_.name.c_str(), scene_.frames.size(), rate);
-
     publisher_ = create_publisher<DetectionWithVelocityArray>("detections", 10);
+    ego_marker_publisher_ = create_publisher<Marker>("ego/marker", 10);
+    tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
     timer_ = create_wall_timer(std::chrono::nanoseconds(static_cast<std::int64_t>(1e9 / rate)),
                                [this] { PublishNext(); });
   }
@@ -128,6 +195,19 @@ class DetectionPlayer : public rclcpp::Node {
     DetectionWithVelocityArray msg;
     msg.header.stamp = rclcpp::Time(static_cast<std::int64_t>(std::llround(frame.timestamp * 1e9)));
     msg.header.frame_id = "map";  // nuScenes global coordinates
+
+    // Where the ego car is at this frame, sent first so a viewer already has
+    // it when the boxes arrive.
+    const auto pose = ego_poses_.find(frame.sample_token);
+    if (pose != ego_poses_.end()) {
+      geometry_msgs::msg::TransformStamped transform;
+      transform.header = msg.header;
+      transform.child_frame_id = "ego";
+      transform.transform = pose->second;
+      tf_broadcaster_->sendTransform(transform);
+      ego_marker_publisher_->publish(EgoMarker(msg.header));
+    }
+
     const auto it = frames_.find(frame.sample_token);
     if (it != frames_.end()) {
       msg.detections.reserve(it->second.detections.size());
@@ -142,10 +222,13 @@ class DetectionPlayer : public rclcpp::Node {
   }
 
   std::unordered_map<std::string, mot3d::Frame> frames_;
+  std::unordered_map<std::string, Transform> ego_poses_;
   mot3d::Scene scene_;
   bool loop_ = true;
   std::size_t next_ = 0;
   rclcpp::Publisher<DetectionWithVelocityArray>::SharedPtr publisher_;
+  rclcpp::Publisher<Marker>::SharedPtr ego_marker_publisher_;
+  std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 
