@@ -23,6 +23,14 @@ target_link_libraries(tracker_node
   ${mot3d_msgs_TARGETS}
 )
 
-install(TARGETS tracker_node DESTINATION lib/${PROJECT_NAME})
+add_executable(detection_player src/detection_player.cpp)
+target_link_libraries(detection_player
+  mot3d_core
+  rclcpp::rclcpp
+  ${vision_msgs_TARGETS}
+  ${mot3d_msgs_TARGETS}
+)
+
+install(TARGETS tracker_node detection_player DESTINATION lib/${PROJECT_NAME})
 
 ament_package()
