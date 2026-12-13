@@ -11,6 +11,7 @@
 #include <cmath>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include <vision_msgs/msg/detection3_d_array.hpp>
 
 #include "mot3d/io/detection.h"
+#include "mot3d/io/run_config.h"
 #include "mot3d/io/submission_writer.h"
 #include "mot3d/tracking/tracker.h"
 
@@ -78,7 +80,7 @@ Detection3D ToMsg(const mot3d::TrackedBox& tracked, const std_msgs::msg::Header&
 
 class TrackerNode : public rclcpp::Node {
  public:
-  TrackerNode() : Node("mot3d_tracker"), tracker_(mot3d::TrackerParams{}) {
+  TrackerNode() : Node("mot3d_tracker"), tracker_(LoadTrackerParams()) {
     publisher_ = create_publisher<Detection3DArray>("tracks", 10);
     subscription_ = create_subscription<DetectionWithVelocityArray>(
         "detections", 10, [this](const DetectionWithVelocityArray& msg) { OnDetections(msg); });
@@ -86,6 +88,23 @@ class TrackerNode : public rclcpp::Node {
   }
 
  private:
+  // Reads tracker settings from the JSON file named by the "config" parameter
+  // (for example configs/best.json). With no file given, the defaults are used.
+  mot3d::TrackerParams LoadTrackerParams() {
+    const std::string path = declare_parameter<std::string>("config", "");
+    if (path.empty()) {
+      RCLCPP_WARN(get_logger(), "no 'config' parameter given, using default tracker settings");
+      return mot3d::TrackerParams{};
+    }
+    mot3d::RunConfig config;
+    std::string error;
+    if (!mot3d::LoadRunConfig(path, &config, &error)) {
+      throw std::runtime_error("could not load config " + path + ": " + error);
+    }
+    RCLCPP_INFO(get_logger(), "tracker settings loaded from %s", path.c_str());
+    return config.tracker;
+  }
+
   void OnDetections(const DetectionWithVelocityArray& msg) {
     const rclcpp::Time stamp(msg.header.stamp);
     double dt = 0.0;
