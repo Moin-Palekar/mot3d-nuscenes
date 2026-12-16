@@ -38,4 +38,6 @@ target_link_libraries(detection_player
 
 install(TARGETS tracker_node detection_player DESTINATION lib/${PROJECT_NAME})
 
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+
 ament_package()
