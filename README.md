@@ -144,6 +144,42 @@ scripts/run_experiment.sh configs/experiments/velocity.json
 scripts/plot_bev.py results/submission.json results/bev --scene scene-0103
 ```
 
+## ROS 2
+
+![Tracked objects around the ego car in Foxglove, replayed from scene-0103](docs/media/mot3d_demo.gif)
+
+The tracker also runs as a ROS 2 (Jazzy) node on replayed nuScenes drive logs, with live 3D
+visualisation in Foxglove. The core library has no ROS dependency; the ROS packages wrap it.
+
+- `detection_player` reads one scene's detections and publishes them frame by frame at the
+  recorded 2 Hz, along with the ego pose as a `map -> ego` transform.
+- `tracker_node` runs the same tracker and config as the benchmark (`configs/best.json`) and
+  publishes tracked objects (`vision_msgs/Detection3DArray`) plus coloured boxes with ID labels
+  (`visualization_msgs/MarkerArray`).
+- `mot3d_msgs` adds velocity to `vision_msgs/Detection3D`, because the tracker uses it.
+- `demo.launch.py` starts replay, tracking, the Foxglove bridge and optional MCAP recording, and
+  stops everything cleanly when the scene ends.
+
+```bash
+# Build the image (ROS 2 Jazzy + colcon + vision_msgs + foxglove_bridge)
+docker build -t mot3d-ros ros2
+
+# Export the scene's ego poses (in the .venv with nuscenes-devkit)
+python scripts/export_ego_poses.py --scene scene-0103 --out data/ego_poses/scene-0103.json
+
+# Replay, track and record one pass to data/recordings/scene-0103/
+docker run --rm --init -v "$PWD":/ws/src/mot3d_nuscenes mot3d-ros bash -c '
+  source /opt/ros/jazzy/setup.bash &&
+  colcon build --base-paths /ws/src/mot3d_nuscenes/ros2 --cmake-args -DCMAKE_BUILD_TYPE=Release &&
+  source install/setup.bash &&
+  ros2 launch mot3d_ros demo.launch.py bridge:=false record:=true'
+```
+
+Open the `.mcap` file in [Foxglove](https://app.foxglove.dev), set the 3D panel's display frame to
+`ego`, and turn on `/tracks/markers` and `/ego/marker`. For a live view instead, run the launch
+file with `-p 8765:8765` and the default `bridge:=true`, and connect Foxglove to
+`ws://localhost:8765`.
+
 ## Layout
 
 ```
@@ -153,6 +189,7 @@ apps/            run_tracker command-line tool
 tests/           GoogleTest unit tests
 configs/         best.json and one JSON file per tuning experiment
 scripts/         scoring, experiments, results tables, plots
+ros2/            Dockerfile, mot3d_msgs, mot3d_ros (tracker node, replay node, launch file)
 docs/            tuning.md (every experiment), media/
 ```
 
@@ -163,7 +200,7 @@ docs/            tuning.md (every experiment), media/
 - [x] Tuning log and like-for-like comparison with CenterPoint's tracker
 - [x] Per-class gates and coasting, velocity motion: level with CenterPoint's tracker
 - [x] Timing, a 10x faster per-class solver, and clang-tidy in CI
-- [ ] ROS 2 node with live visualisation
+- [x] ROS 2 node with live visualisation
 - [ ] Interactive browser demo: the tracker compiled to WebAssembly, camera and bird's-eye views
 
 ## License
