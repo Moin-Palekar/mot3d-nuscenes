@@ -123,6 +123,10 @@ on every run.
 Needs CMake, Ninja, a C++17 compiler and Eigen. Scoring and plots need Python 3 with
 `nuscenes-devkit` and `matplotlib`.
 
+One command checks the headline result: `scripts/reproduce.sh` builds, runs the tests, tracks
+the validation set with `configs/best.json`, scores it with the official devkit and prints PASS if
+AMOTA is 0.667 (about 15 minutes, most of it the scorer). The steps it runs are below.
+
 ```bash
 # Build and test
 cmake -B build -G Ninja
