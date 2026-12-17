@@ -4,6 +4,31 @@ All notable changes to this project are listed here, one section per version tag
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-17
+
+M6: ROS 2. The tracker runs as a ROS 2 (Jazzy) node in Docker on replayed nuScenes drive logs,
+with live 3D visualisation in Foxglove and MCAP recording. Tracking results unchanged (0.667 AMOTA).
+
+### Added
+
+- `ros2/Dockerfile`: ROS 2 Jazzy image with colcon, vision_msgs and foxglove_bridge.
+- `mot3d_msgs`: `DetectionWithVelocity` and `DetectionWithVelocityArray`, which add velocity to
+  `vision_msgs/Detection3D`.
+- `tracker_node`: runs the tracker from a config file, takes the time step from message
+  timestamps (and resets when time goes backwards), and publishes tracked objects plus coloured
+  box markers with ID labels.
+- `detection_player`: replays one scene's detections at the recorded rate, with the ego pose as a
+  `map -> ego` transform and an ego box marker; stops after the scene or loops.
+- `scripts/export_ego_poses.py`: exports a scene's ego poses with the nuScenes devkit.
+- `demo.launch.py`: one command for replay, tracking, the Foxglove bridge and optional MCAP
+  recording, with a clean shutdown when the scene ends.
+- README: ROS 2 section with a Foxglove demo GIF.
+
+### Changed
+
+- Eigen is fetched headers-only, so the library builds inside a ROS 2 workspace.
+- `src/CMakeLists.txt` finds headers relative to itself, so another project can add the library.
+
 ## [0.5.0] - 2026-12-03
 
 M5: speed and static analysis. The tracking step takes 0.27 ms per frame on average (p99 1.2 ms)
